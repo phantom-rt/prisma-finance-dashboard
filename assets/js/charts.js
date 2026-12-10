@@ -1,8 +1,6 @@
-import { money, monthLabel } from './finance.js';
-
 export const flowSeries = [
-  { key: 'income', label: 'Ingresos', color: '#b6f3a9', fill: 'rgba(182, 243, 169, .15)' },
-  { key: 'expense', label: 'Gastos', color: '#76abed', fill: 'rgba(118, 171, 237, .11)' },
+  { key: 'income', label: 'income', color: '#b6f3a9', fill: 'rgba(182, 243, 169, .15)' },
+  { key: 'expense', label: 'expenses', color: '#76abed', fill: 'rgba(118, 171, 237, .11)' },
 ];
 
 const subtle = '#a0aab8';
@@ -21,28 +19,22 @@ function fillGradient(context, color) {
   return gradient;
 }
 
-const axisNumber = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 1 });
-
-function formatAxis(cents) {
-  if (Math.abs(cents) >= 100_000_000) return '$' + axisNumber.format(cents / 100_000_000) + ' M';
-  if (Math.abs(cents) >= 100_000) return '$' + axisNumber.format(cents / 100_000) + ' mil';
-  return money(cents);
-}
-
 export function chartRenderer() {
   let flow;
   let donut;
+  let flowLocale;
+  let donutLocale;
   const shared = { responsive: true, maintainAspectRatio: false, animation: false };
 
-  function drawFlow(canvas, points, visible) {
+  function drawFlow(canvas, points, visible, series, formats, locale) {
     if (!canvas || !globalThis.Chart) {
       flow?.destroy();
       flow = undefined;
       return;
     }
     const data = {
-      labels: points.map(point => monthLabel(point.month, true)),
-      datasets: flowSeries.map(series => ({
+      labels: points.map(point => formats.monthLabel(point.month, true)),
+      datasets: series.map(series => ({
         label: series.label,
         data: points.map(point => point[series.key]),
         hidden: !visible[series.key],
@@ -58,34 +50,35 @@ export function chartRenderer() {
         fill: true,
       })),
     };
-    if (flow?.canvas === canvas) {
+    if (flow?.canvas === canvas && flowLocale === locale) {
       flow.data = data;
       flow.update();
       return;
     }
     flow?.destroy();
+    flowLocale = locale;
     flow = new Chart(canvas, {
       type: 'line', data,
       options: {
-        ...shared,
+        ...shared, locale,
         interaction: { mode: 'index', intersect: false },
         layout: { padding: { left: 2, right: 8, top: 4 } },
         plugins: {
           legend: { display: false },
           tooltip: {
-            ...tooltip,
-            callbacks: { label: ({ dataset, raw }) => `${dataset.label}: ${money(raw)}` },
+            ...tooltip, rtl: locale === 'ar-SA',
+            callbacks: { label: ({ dataset, raw }) => `${dataset.label}: ${formats.money(raw)}` },
           },
         },
         scales: {
           x: { grid: { display: false }, border: { display: false }, ticks: { color: subtle, font, padding: 10, maxRotation: 0 } },
-          y: { beginAtZero: true, suggestedMax: 800_000_000, grid: { color: '#2a333c', drawTicks: false }, border: { display: false, dash: [3, 4] }, ticks: { color: subtle, font, padding: 10, maxTicksLimit: 5, callback: formatAxis } },
+          y: { beginAtZero: true, suggestedMax: 800_000_000, grid: { color: '#2a333c', drawTicks: false }, border: { display: false, dash: [3, 4] }, ticks: { color: subtle, font, padding: 10, maxTicksLimit: 5, callback: formats.axis } },
         },
       },
     });
   }
 
-  function drawDonut(canvas, categories) {
+  function drawDonut(canvas, categories, formats, locale) {
     if (!canvas || !globalThis.Chart) {
       donut?.destroy();
       donut = undefined;
@@ -99,19 +92,20 @@ export function chartRenderer() {
         borderColor: '#171d24', borderWidth: 3, borderRadius: 3, hoverOffset: 4,
       }],
     };
-    if (donut?.canvas === canvas) {
+    if (donut?.canvas === canvas && donutLocale === locale) {
       donut.data = data;
       donut.update();
       return;
     }
     donut?.destroy();
+    donutLocale = locale;
     donut = new Chart(canvas, {
       type: 'doughnut', data,
       options: {
-        ...shared, cutout: '76%', layout: { padding: 5 },
+        ...shared, locale, cutout: '76%', layout: { padding: 5 },
         plugins: {
           legend: { display: false },
-          tooltip: { ...tooltip, callbacks: { label: ({ label, raw }) => `${label}: ${money(raw)}` } },
+          tooltip: { ...tooltip, rtl: locale === 'ar-SA', callbacks: { label: ({ label, raw }) => `${label}: ${formats.money(raw)}` } },
         },
       },
     });

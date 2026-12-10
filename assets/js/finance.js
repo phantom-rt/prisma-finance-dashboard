@@ -1,52 +1,83 @@
 export const categories = {
-  salary: { name: 'Salario', type: 'income', icon: 'briefcase', color: '#a4efb8' },
-  freelance: { name: 'Trabajo freelance', type: 'income', icon: 'zap', color: '#8bdbc0' },
-  home: { name: 'Vivienda', type: 'expense', icon: 'home', color: '#b1f4aa' },
-  food: { name: 'Alimentación', type: 'expense', icon: 'cart', color: '#59cbb4' },
-  transport: { name: 'Transporte', type: 'expense', icon: 'car', color: '#6aabed' },
-  leisure: { name: 'Ocio', type: 'expense', icon: 'ticket', color: '#a697ea' },
-  services: { name: 'Servicios', type: 'expense', icon: 'layers', color: '#e7b475' },
-  health: { name: 'Salud', type: 'expense', icon: 'heart', color: '#ec9dba' },
-  other: { name: 'Otros gastos', type: 'expense', icon: 'dots', color: '#9aa7b8' },
+  salary: { type: 'income', icon: 'briefcase', color: '#a4efb8' },
+  freelance: { type: 'income', icon: 'zap', color: '#8bdbc0' },
+  home: { type: 'expense', icon: 'home', color: '#b1f4aa' },
+  food: { type: 'expense', icon: 'cart', color: '#59cbb4' },
+  transport: { type: 'expense', icon: 'car', color: '#6aabed' },
+  leisure: { type: 'expense', icon: 'ticket', color: '#a697ea' },
+  services: { type: 'expense', icon: 'layers', color: '#e7b475' },
+  health: { type: 'expense', icon: 'heart', color: '#ec9dba' },
+  other: { type: 'expense', icon: 'dots', color: '#9aa7b8' },
 };
 
 export const expenseCategories = Object.keys(categories).filter(key => categories[key].type === 'expense');
 export const MAX_CENTS = 99_999_999_999;
 export const MAX_ENTRIES = 5000;
 
-const wholeMoneyFormatter = new Intl.NumberFormat('es-CO', {
-  style: 'currency',
-  currency: 'COP',
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 0,
-});
-const fractionalMoneyFormatter = new Intl.NumberFormat('es-CO', {
-  style: 'currency',
-  currency: 'COP',
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-const monthFormatter = new Intl.DateTimeFormat('es-CO', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-const shortMonthFormatter = new Intl.DateTimeFormat('es-CO', { month: 'short', timeZone: 'UTC' });
-const dateFormatter = new Intl.DateTimeFormat('es-CO', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+export const FX_RATE_DATE = '2026-12-10';
 
-export function money(cents) {
-  const formatter = cents % 100 === 0 ? wholeMoneyFormatter : fractionalMoneyFormatter;
-  return formatter.format(cents / 100);
+// Currency units per EUR, scaled to six decimal places.
+const unitsPerEuro = {
+  USD: 1_085_500n, EUR: 1_000_000n, GBP: 834_180n, CHF: 932_400n,
+  AUD: 1_648_600n, BRL: 6_200_300n, CAD: 1_553_000n, CNY: 7_242_700n,
+  INR: 100_708_800n, JPY: 174_980_000n, KRW: 1_435_290_000n, MXN: 21_514_600n,
+  SAR: 4_070_625n, SGD: 1_403_500n, ZAR: 18_909_900n,
+};
+// The Colombian reference rate is 348,637 centavos per USD.
+const scaledCopCentavosPerEuro = 348_637n * unitsPerEuro.USD;
+
+function scale(cents, numerator, denominator) {
+  const absolute = BigInt(Math.abs(cents));
+  const rounded = (absolute * numerator + denominator / 2n) / denominator;
+  return (cents < 0 ? -1 : 1) * Number(rounded);
 }
 
-export function amountInput(cents) {
-  const pesos = Math.floor(cents / 100);
-  const fraction = cents % 100;
-  return fraction ? `${pesos},${String(fraction).padStart(2, '0')}` : String(pesos);
-}
+export function createRegionFormats({ locale, currency }) {
+  const decimals = currency === 'COP' ? 2 : new Intl.NumberFormat(locale, { style: 'currency', currency })
+    .resolvedOptions().maximumFractionDigits;
+  const factor = 10 ** decimals;
+  const localUnits = unitsPerEuro[currency] && unitsPerEuro[currency] * BigInt(factor);
+  const toDisplay = cents => currency === 'COP' ? cents : scale(cents, localUnits, scaledCopCentavosPerEuro);
+  const moneyOptions = { style: 'currency', currency, currencyDisplay: 'narrowSymbol' };
+  const fractions = { minimumFractionDigits: decimals, maximumFractionDigits: decimals };
+  const prices = new Intl.NumberFormat(locale, { ...moneyOptions, ...fractions });
+  const signedPrices = new Intl.NumberFormat(locale, { ...moneyOptions, ...fractions, signDisplay: 'always' });
+  const wholePrices = new Intl.NumberFormat(locale, { ...moneyOptions, maximumFractionDigits: 0 });
+  const signedWholePrices = new Intl.NumberFormat(locale, { ...moneyOptions, maximumFractionDigits: 0, signDisplay: 'always' });
+  const axis = new Intl.NumberFormat(locale, { ...moneyOptions, notation: 'compact', maximumFractionDigits: 1 });
+  const count = new Intl.NumberFormat(locale);
+  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
+  const month = new Intl.DateTimeFormat(locale, { calendar: 'gregory', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const shortMonth = new Intl.DateTimeFormat(locale, { calendar: 'gregory', month: 'short', timeZone: 'UTC' });
+  const date = new Intl.DateTimeFormat(locale, { calendar: 'gregory', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const input = new Intl.NumberFormat(locale, { useGrouping: false, maximumFractionDigits: decimals });
+  const decimal = new Intl.NumberFormat(locale).formatToParts(1.1).find(part => part.type === 'decimal').value;
+  const digits = new Map(Array.from({ length: 10 }, (_, value) => [input.format(value), String(value)]));
 
-// Los montos se convierten a centavos enteros desde el texto, antes de hacer operaciones.
-export function parseAmount(value) {
-  const match = /^(\d{1,9})(?:[,.](\d{1,2}))?$/.exec(value.trim());
-  if (!match) return null;
-  const cents = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
-  return cents > 0 && cents <= MAX_CENTS ? cents : null;
+  return {
+    money(cents, signed = false) {
+      const amount = toDisplay(cents);
+      const isWholeCop = currency === 'COP' && amount % factor === 0;
+      const formatter = isWholeCop
+        ? (signed ? signedWholePrices : wholePrices)
+        : (signed ? signedPrices : prices);
+      return formatter.format(amount / factor);
+    },
+    axis: cents => axis.format(toDisplay(Math.round(cents)) / factor),
+    count: value => count.format(value),
+    percent: value => percent.format(value / 100),
+    monthLabel: (value, short = false) => (short ? shortMonth : month).format(new Date(`${value}-01T00:00:00Z`)),
+    dateLabel: value => date.format(new Date(`${value}T00:00:00Z`)),
+    amountInput: cents => input.format(toDisplay(cents) / factor),
+    parseAmount(value) {
+      const normalized = Array.from(value.trim(), char => digits.get(char) ?? (char === decimal ? '.' : char)).join('');
+      const match = /^(\d{1,9})(?:[,.](\d{1,2}))?$/.exec(normalized);
+      if (!match || (match[2]?.length ?? 0) > decimals) return null;
+      const entered = Number(match[1]) * factor + Number((match[2] ?? '').padEnd(decimals, '0'));
+      const cents = currency === 'COP' ? entered : scale(entered, scaledCopCentavosPerEuro, localUnits);
+      return cents > 0 && cents <= MAX_CENTS ? cents : null;
+    },
+  };
 }
 
 export function localDate(date = new Date()) {
@@ -68,15 +99,6 @@ export function shiftMonth(month, offset) {
   const date = new Date(`${month}-01T00:00:00Z`);
   date.setUTCMonth(date.getUTCMonth() + offset);
   return date.toISOString().slice(0, 7);
-}
-
-export function monthLabel(month, short = false) {
-  const label = (short ? shortMonthFormatter : monthFormatter).format(new Date(`${month}-01T00:00:00Z`));
-  return label[0].toLocaleUpperCase('es-CO') + label.slice(1).replace(/\.$/, '');
-}
-
-export function dateLabel(date) {
-  return dateFormatter.format(new Date(`${date}T00:00:00Z`));
 }
 
 export function summarize(transactions) {

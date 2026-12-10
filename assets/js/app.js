@@ -1,14 +1,15 @@
 import { computed, createApp, nextTick, onMounted, reactive, ref, watch, watchEffect } from 'vue/dist/vue.esm-browser.prod.js';
-import { amountInput, categories, dateLabel, isDate, isMonth, localDate, MAX_ENTRIES, money, monthLabel, parseAmount, percentChange, shiftMonth, summarize } from './finance.js';
-import { createWorkspace, readWorkspace, STORAGE_KEY, updateWorkspace } from './storage.js';
+import { categories, createRegionFormats, FX_RATE_DATE, isDate, isMonth, localDate, MAX_ENTRIES, percentChange, shiftMonth, summarize } from './finance.js';
+import { createWorkspace, readRegion, readWorkspace, saveRegion, STORAGE_KEY, transactionDescription, updateWorkspace } from './storage.js';
+import { productName, regions, translate } from './i18n.js';
 import { chartRenderer, flowSeries } from './charts.js';
 import spriteSource from '../img/icons.svg';
 
-const pages = [
-  { id: 'resumen', label: 'Resumen', icon: 'overview', title: 'Tu panorama financiero', description: 'Consulta tu balance y sigue el ritmo de tus ingresos y gastos.' },
-  { id: 'movimientos', label: 'Movimientos', icon: 'transactions', title: 'Movimientos', description: 'Registra y consulta los ingresos y gastos de tu mes.' },
-  { id: 'presupuestos', label: 'Presupuestos', icon: 'target', title: 'Presupuestos', description: 'Define límites mensuales y sigue tu gasto por categoría.' },
-  { id: 'ajustes', label: 'Ajustes', icon: 'settings', title: 'Ajustes', description: 'Administra los datos de tu espacio de trabajo.' },
+const pageDefinitions = [
+  { id: 'overview', icon: 'overview', title: 'overviewTitle', description: 'overviewText' },
+  { id: 'transactions', icon: 'transactions', title: 'transactions', description: 'transactionsText' },
+  { id: 'budgets', icon: 'target', title: 'budgets', description: 'budgetsText' },
+  { id: 'settings', icon: 'settings', title: 'settings', description: 'settingsText' },
 ];
 
 const Icon = {
@@ -17,29 +18,37 @@ const Icon = {
 };
 
 const BudgetProgress = {
-  props: { budget: { type: Object, required: true } },
-  setup: () => ({ money }),
+  props: {
+    budget: { type: Object, required: true },
+    money: { type: Function, required: true },
+    percentage: { type: Function, required: true },
+    t: { type: Function, required: true },
+  },
   template: `
     <div class="budget-item" :class="{ 'over-budget': budget.remaining < 0 }" :style="{ '--budget-color': budget.color }">
-      <div class="budget-label"><span><span class="dot"></span>{{ budget.name }}</span><strong>{{ budget.percent }} %</strong></div>
-      <div class="track" role="progressbar" :aria-label="'Presupuesto de ' + budget.name" :aria-valuenow="Math.min(100, budget.percent)" :aria-valuetext="budget.percent + ' % del límite'">
+      <div class="budget-label"><span><span class="dot"></span>{{ budget.name }}</span><strong>{{ percentage(budget.percent) }}</strong></div>
+      <div class="track" role="progressbar" :aria-label="t('budgetFor', { name: budget.name })" :aria-valuenow="Math.min(100, budget.percent)" :aria-valuetext="t('budgetPercent', { percent: percentage(budget.percent) })">
         <span :style="{ width: Math.min(100, budget.percent) + '%' }"></span>
       </div>
-      <p>{{ money(budget.spent) }} <span>de {{ money(budget.cents) }}</span></p>
+      <p>{{ money(budget.spent) }} <span>{{ t('budgetOf', { amount: money(budget.cents) }) }}</span></p>
     </div>`,
 };
 
+const previousPageIds = new Map([
+  ['resumen', 'overview'],
+  ['movimientos', 'transactions'],
+  ['presupuestos', 'budgets'],
+  ['ajustes', 'settings'],
+]);
+
 function currentPage() {
   const hash = window.location.hash.slice(1);
-  return pages.some(item => item.id === hash) ? hash : 'resumen';
+  const pageId = previousPageIds.get(hash) ?? hash;
+  return pageDefinitions.some(item => item.id === pageId) ? pageId : 'overview';
 }
 
 function normalize(value) {
-  return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('es-CO');
-}
-
-function signedAmount(entry) {
-  return (entry.type === 'income' ? '+' : '−') + money(entry.cents);
+  return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('en-US');
 }
 
 function newEntryId() {
@@ -57,6 +66,25 @@ const App = {
     const page = ref(currentPage());
     const month = ref(currentMonth);
     const range = ref(6);
+    const locale = ref(readRegion());
+    const region = computed(() => regions.find(item => item.locale === locale.value));
+    const formats = computed(() => createRegionFormats(region.value));
+    const t = (key, values) => translate(locale.value, key, values);
+    const money = cents => formats.value.money(cents);
+    const monthLabel = (date, short) => formats.value.monthLabel(date, short);
+    const dateLabel = date => formats.value.dateLabel(date);
+    const percentage = value => formats.value.percent(value);
+    const number = value => formats.value.count(value);
+    const signedAmount = entry => formats.value.money(entry.type === 'income' ? entry.cents : -entry.cents, true);
+    const describe = entry => transactionDescription(entry, locale.value);
+    const pages = computed(() => pageDefinitions.map(item => ({
+      ...item, label: t(item.id), title: t(item.title), description: t(item.description),
+    })));
+    const displayCategories = computed(() => Object.fromEntries(Object.entries(categories)
+      .map(([key, category]) => [key, { ...category, name: t(key) }])));
+    const displaySeries = computed(() => flowSeries.map(series => ({
+      ...series, label: t(series.label),
+    })));
     const seriesVisible = reactive({ income: true, expense: true });
     const query = ref('');
     const filterType = ref('');
@@ -79,14 +107,14 @@ const App = {
         workspace.value = readWorkspace();
         storageError.value = '';
       } catch {
-        storageError.value = 'No se pudo leer el espacio guardado. Puedes crear un espacio nuevo desde Ajustes.';
+        storageError.value = t('readError');
       }
     }
 
     loadWorkspace();
     const mode = computed(() => workspace.value?.mode ?? 'preview');
     const data = computed(() => workspace.value ?? demo);
-    const activePage = computed(() => pages.find(item => item.id === page.value));
+    const activePage = computed(() => pages.value.find(item => item.id === page.value));
     const monthIndex = computed(() => {
       const index = new Map();
       for (const entry of data.value.transactions) {
@@ -106,39 +134,39 @@ const App = {
     const totals = computed(() => summarize(monthlyEntries.value));
     const previousTotals = computed(() => summarize(monthIndex.value.get(shiftMonth(month.value, -1)) ?? []));
     const metrics = computed(() => [
-      { key: 'balance', icon: 'wallet', label: 'Balance del mes' },
-      { key: 'income', icon: 'income', label: 'Ingresos' },
-      { key: 'expense', icon: 'expense', label: 'Gastos' },
+      { key: 'balance', icon: 'wallet', label: t('balance') },
+      { key: 'income', icon: 'income', label: t('income') },
+      { key: 'expense', icon: 'expense', label: t('expenses') },
     ].map(metric => {
       const change = percentChange(totals.value[metric.key], previousTotals.value[metric.key]);
       const isImprovement = metric.key === 'expense' ? change < 0 : change > 0;
-      const formatted = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 1 }).format(Math.abs(change));
-      return { ...metric, change, tone: change === 0 ? '' : isImprovement ? 'positive' : 'negative', delta: `${change > 0 ? '↑ ' : change < 0 ? '↓ ' : ''}${formatted} %` };
+      const formatted = percentage(Math.abs(change));
+      return { ...metric, change, tone: change === 0 ? '' : isImprovement ? 'positive' : 'negative', delta: `${change > 0 ? '↑ ' : change < 0 ? '↓ ' : ''}${formatted}` };
     }));
     const timeline = computed(() => Array.from({ length: range.value }, (_, index) => {
       const key = shiftMonth(month.value, index - range.value + 1);
       return { month: key, ...summarize(monthIndex.value.get(key) ?? []) };
     }));
     const spending = computed(() => Object.entries(totals.value.byCategory).map(([key, cents]) => ({
-      key, cents, ...categories[key], share: Math.round(cents * 100 / totals.value.expense),
+      key, cents, ...displayCategories.value[key], share: Math.round(cents * 100 / totals.value.expense),
     })).sort((first, second) => second.cents - first.cents));
     const budgetRows = computed(() => data.value.budgets.filter(budget => budget.month === month.value).map(budget => {
       const spent = totals.value.byCategory[budget.category] ?? 0;
-      return { ...budget, ...categories[budget.category], spent, remaining: budget.cents - spent, percent: Math.round(spent * 100 / budget.cents) };
+      return { ...budget, ...displayCategories.value[budget.category], spent, remaining: budget.cents - spent, percent: Math.round(spent * 100 / budget.cents) };
     }));
 
-    const filterOptions = computed(() => Object.entries(categories).filter(([, category]) => !filterType.value || category.type === filterType.value));
+    const filterOptions = computed(() => Object.entries(displayCategories.value).filter(([, category]) => !filterType.value || category.type === filterType.value));
     const filtered = computed(() => {
       const term = normalize(query.value.trim());
       return monthlyEntries.value.filter(entry =>
         (!filterType.value || entry.type === filterType.value)
         && (!filterCategory.value || entry.category === filterCategory.value)
-        && (!term || normalize(entry.description + ' ' + categories[entry.category].name).includes(term)));
+        && (!term || normalize(entry.description + ' ' + describe(entry) + ' ' + t(entry.category)).includes(term)));
     });
-    const formCategories = computed(() => Object.entries(categories).filter(([, category]) => category.type === form.value?.type));
+    const formCategories = computed(() => Object.entries(displayCategories.value).filter(([, category]) => category.type === form.value?.type));
     const formTitle = computed(() => {
-      if (form.value?.kind === 'entry') return form.value.original ? 'Editar movimiento' : 'Nuevo movimiento';
-      return form.value?.original ? 'Editar presupuesto' : 'Nuevo presupuesto';
+      if (form.value?.kind === 'entry') return form.value.original ? t('editTransaction') : t('newTransaction');
+      return form.value?.original ? t('editBudget') : t('newBudget');
     });
 
     function focusMain() {
@@ -176,14 +204,14 @@ const App = {
         storageError.value = '';
         onSuccess();
       } catch (error) {
-        onError(error instanceof UserError ? error.message : 'No se pudieron guardar los cambios. Revisa el almacenamiento del navegador e inténtalo de nuevo.');
+        onError(error instanceof UserError ? error.message : t('saveError'));
       } finally {
         working.value = false;
       }
     }
 
     function startDemo() {
-      return commit(current => current ?? demo, () => announce('Sesión de invitado iniciada.'), message => announce(message, true));
+      return commit(current => current ?? demo, () => announce(t('guestStarted')), message => announce(message, true));
     }
 
     async function showDialog(dialog) {
@@ -207,8 +235,9 @@ const App = {
       const date = month.value === currentMonth ? today : `${month.value}-01`;
       form.value = {
         kind: 'entry', original: entry?.id, id: entry?.id ?? newEntryId(), date: entry?.date ?? date,
-        type: entry?.type ?? 'expense', description: entry?.description ?? '',
-        category: entry?.category ?? '', amount: entry ? amountInput(entry.cents) : '',
+        type: entry?.type ?? 'expense', description: entry ? describe(entry) : '',
+        originalDescription: entry?.description, originalCents: entry?.cents,
+        category: entry?.category ?? '', amount: entry ? formats.value.amountInput(entry.cents) : '',
       };
       showDialog(editor.value);
     }
@@ -217,7 +246,7 @@ const App = {
       form.value = {
         kind: 'budget', original: budget ? { month: budget.month, category: budget.category } : null,
         type: 'expense', month: budget?.month ?? month.value, category: budget?.category ?? '',
-        amount: budget ? amountInput(budget.cents) : '',
+        originalCents: budget?.cents, amount: budget ? formats.value.amountInput(budget.cents) : '',
       };
       showDialog(editor.value);
     }
@@ -228,10 +257,14 @@ const App = {
 
     function saveEntry(current, input, cents) {
       const position = current.transactions.findIndex(entry => entry.id === input.id);
-      const entry = { id: input.id, description: input.description, category: input.category, type: input.type, date: input.date, cents };
-      if (input.original && position < 0) throw new UserError('Este movimiento se eliminó en otra pestaña.');
+      const previous = current.transactions[position];
+      const description = previous?.description === input.originalDescription && previous && input.description === describe(previous)
+        ? previous.description
+        : input.description;
+      const entry = { id: input.id, description, category: input.category, type: input.type, date: input.date, cents };
+      if (input.original && position < 0) throw new UserError(t('transactionMissing'));
       if (position >= 0 && !input.original) return current;
-      if (position < 0 && current.transactions.length >= MAX_ENTRIES) throw new UserError('El espacio alcanzó el límite de 5.000 movimientos.');
+      if (position < 0 && current.transactions.length >= MAX_ENTRIES) throw new UserError(t('entriesLimit'));
       const transactions = [...current.transactions];
       if (position < 0) transactions.push(entry);
       else transactions[position] = entry;
@@ -242,8 +275,8 @@ const App = {
       const { budgets } = current;
       const position = input.original ? budgets.findIndex(budget => budget.month === input.original.month && budget.category === input.original.category) : -1;
       const duplicate = budgets.some((budget, index) => position !== index && budget.month === input.month && budget.category === input.category);
-      if (input.original && position < 0) throw new UserError('Este presupuesto se eliminó en otra pestaña.');
-      if (duplicate) throw new UserError('Ya existe un presupuesto para esta categoría y mes. Puedes editarlo desde Presupuestos.');
+      if (input.original && position < 0) throw new UserError(t('budgetMissing'));
+      if (duplicate) throw new UserError(t('budgetDuplicate'));
       const nextBudgets = [...budgets];
       const budget = { month: input.month, category: input.category, cents };
       if (position < 0) nextBudgets.push(budget);
@@ -254,22 +287,23 @@ const App = {
     function submitEditor() {
       if (working.value) return;
       const input = { ...form.value };
-      const cents = parseAmount(input.amount);
+      const previousAmount = input.originalCents === undefined ? null : formats.value.amountInput(input.originalCents);
+      const cents = input.amount === previousAmount ? input.originalCents : formats.value.parseAmount(input.amount);
       const entry = input.kind === 'entry';
       if (cents === null) {
-        formError.value = 'Ingresa un monto positivo con hasta nueve dígitos enteros y dos decimales.';
+        formError.value = t('badAmount');
         return;
       }
       if (!Object.hasOwn(categories, input.category) || categories[input.category].type !== input.type) {
-        formError.value = 'Selecciona una categoría válida.';
+        formError.value = t('badCategory');
         return;
       }
       if (entry && (!input.description || !isDate(input.date))) {
-        formError.value = 'Completa la descripción y elige una fecha válida.';
+        formError.value = t('badEntry');
         return;
       }
       if (!entry && !isMonth(input.month)) {
-        formError.value = 'Elige un mes válido.';
+        formError.value = t('badMonth');
         return;
       }
       return commit(
@@ -278,7 +312,7 @@ const App = {
           month.value = entry ? input.date.slice(0, 7) : input.month;
           if (entry) clearFilters();
           editor.value.close();
-          announce(entry ? 'Movimiento guardado.' : 'Presupuesto guardado.');
+          announce(entry ? t('transactionSaved') : t('budgetSaved'));
         },
         message => { formError.value = message; },
       );
@@ -287,9 +321,9 @@ const App = {
     function askDelete(kind, item) {
       const entry = kind === 'entry';
       pending.value = {
-        title: entry ? 'Eliminar movimiento' : 'Eliminar presupuesto', action: 'Eliminar',
-        description: entry ? `Se eliminará «${item.description}» de tus movimientos.` : `Se eliminará el límite de ${item.name} para ${monthLabel(item.month)}.`,
-        success: entry ? 'Movimiento eliminado.' : 'Presupuesto eliminado.',
+        title: entry ? t('deleteTransaction') : t('deleteBudget'), action: t('delete'),
+        description: entry ? t('transactionDeletePrompt', { name: describe(item) }) : t('budgetDeletePrompt', { name: item.name, month: monthLabel(item.month) }),
+        success: entry ? t('transactionDeleted') : t('budgetDeleted'),
         change: (current) => entry
           ? { ...current, transactions: current.transactions.filter(record => record.id !== item.id) }
           : { ...current, budgets: current.budgets.filter(budget => budget.category !== item.category || budget.month !== item.month) },
@@ -301,12 +335,12 @@ const App = {
       const personal = nextMode === 'personal';
       const replaced = mode.value !== 'preview' || storageError.value;
       pending.value = {
-        title: personal ? 'Crear un espacio vacío' : 'Cargar datos de ejemplo',
-        action: personal ? 'Crear espacio' : 'Cargar datos',
+        title: personal ? t('createEmpty') : t('loadSample'),
+        action: personal ? t('createWorkspace') : t('loadData'),
         description: replaced
-          ? 'Los movimientos y presupuestos guardados en este navegador se reemplazarán.'
-          : 'Se creará un espacio vacío para tus movimientos y presupuestos.',
-        success: personal ? 'Espacio personal creado.' : 'Datos de ejemplo cargados.',
+          ? t('replaceData')
+          : t('emptyWorkspace'),
+        success: personal ? t('workspaceCreated') : t('sampleLoaded'),
         change: () => createWorkspace(nextMode, today),
         reset: true,
       };
@@ -321,7 +355,7 @@ const App = {
           if (action.reset) {
             month.value = currentMonth;
             clearFilters();
-            window.location.hash = 'resumen';
+            window.location.hash = 'overview';
           }
           confirmation.value.close();
           announce(action.success);
@@ -335,17 +369,28 @@ const App = {
       if (filterCategory.value && filterType.value && categories[filterCategory.value].type !== filterType.value) filterCategory.value = '';
     });
 
+    watch(locale, value => {
+      saveRegion(value);
+      toast.value = null;
+      if (storageError.value) storageError.value = t('readError');
+    });
+    watchEffect(() => {
+      document.documentElement.lang = locale.value;
+      document.documentElement.dir = locale.value === 'ar-SA' ? 'rtl' : 'ltr';
+      document.title = `${activePage.value.label} · ${productName}`;
+    });
+
     const charts = chartRenderer();
-    watchEffect(() => charts.drawFlow(flowCanvas.value, timeline.value, { ...seriesVisible }), { flush: 'post' });
-    watchEffect(() => charts.drawDonut(donutCanvas.value, spending.value), { flush: 'post' });
+    watchEffect(() => charts.drawFlow(
+      flowCanvas.value, timeline.value, { ...seriesVisible }, displaySeries.value, formats.value, locale.value,
+    ), { flush: 'post' });
+    watchEffect(() => charts.drawDonut(donutCanvas.value, spending.value, formats.value, locale.value), { flush: 'post' });
 
     onMounted(() => {
-      document.title = `${activePage.value.label} · Prisma`;
       window.addEventListener('hashchange', async () => {
         const next = currentPage();
         if (next === page.value) return;
         page.value = next;
-        document.title = `${activePage.value.label} · Prisma`;
         await nextTick();
         focusMain();
       });
@@ -355,12 +400,12 @@ const App = {
     });
 
     return {
-      activePage, askDelete, askReset, budgetRows, categories, changeEntryType, clearFilters,
-      confirmAction, confirmation, dateLabel, donutCanvas, editor, filterCategory, filtered, filterOptions,
-      filterType, flowCanvas, flowSeries, focusMain, form, formCategories, formError, formTitle, handleCancel,
+      activePage, askDelete, askReset, budgetRows, categories: displayCategories, changeEntryType, clearFilters,
+      confirmAction, confirmation, dateLabel, describe, donutCanvas, editor, filterCategory, filtered, filterOptions,
+      filterType, flowCanvas, flowSeries: displaySeries, focusMain, form, formCategories, formError, formTitle, handleCancel,
       mainArea, metrics, mode, money, month, monthLabel, monthlyEntries, months, openBudget, openEntry,
-      page, pages, pending, query, range, recent, restoreFocus, seriesVisible, showCategory, signedAmount,
-      spending, startDemo, storageError, submitEditor, timeline, toast, toggleSeries, totals, working, year: today.slice(0, 4),
+      locale, number, page, pages, pending, percentage, query, range, recent, region, regions, restoreFocus, seriesVisible, showCategory, signedAmount,
+      spending, startDemo, storageError, submitEditor, t, timeline, toast, toggleSeries, totals, working, fxRateDate: computed(() => dateLabel(FX_RATE_DATE)), year: today.slice(0, 4),
     };
   },
 };

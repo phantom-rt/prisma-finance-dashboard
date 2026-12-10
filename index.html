@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="es-CO">
+<html lang="en-US">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0e1217">
-  <meta name="description" content="Prisma organiza tus ingresos, gastos y presupuestos mensuales en un solo lugar. Explora una demo sin registro.">
-  <title>Prisma · Finanzas personales</title>
+  <meta name="description" content="Monitor revenue, operating expenses, cash flow, and budgets. Explore Prisma Finance Dashboard with a sample business workspace.">
+  <title>Prisma Finance Dashboard</title>
   <link rel="icon" href="./assets/img/prisma.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./assets/styles/main.css">
   <script defer src="./assets/js/vendor/chart.umd.js"></script>
@@ -13,19 +13,19 @@
 </head>
 <body>
   <div id="app">
-    <p class="startup" role="status">Cargando Prisma… Si el panel sigue en blanco, comprueba que la carpeta <strong>assets</strong> esté junto a este archivo.</p>
+    <p class="startup" role="status">Loading Prisma… If the dashboard stays blank, make sure the <strong>assets</strong> folder is next to this file.</p>
   </div>
-  <noscript><p class="startup">Activa JavaScript para usar Prisma.</p></noscript>
+  <noscript><p class="startup">Enable JavaScript to use Prisma.</p></noscript>
 
   <template id="app-template">
-    <a class="skip-link" href="#contenido" @click.prevent="focusMain">Ir al contenido</a>
+    <a class="skip-link" href="#main-content" @click.prevent="focusMain">{{ t('skip') }}</a>
     <div class="shell">
       <aside class="sidebar">
-        <a class="brand" href="#resumen" aria-label="Prisma, ir al resumen">
+        <a class="brand" href="#overview" :aria-label="t('homeLink')">
           <img src="./assets/img/prisma.svg" width="40" height="40" alt="">
-          <span><strong>prisma<span>.</span></strong><small>Finanzas personales</small></span>
+          <span><strong>prisma<span>.</span></strong><small>Finance Dashboard</small></span>
         </a>
-        <nav class="nav" aria-label="Navegación principal">
+        <nav class="nav" :aria-label="t('navigation')">
           <a v-for="item in pages" :key="item.id" :href="'#' + item.id" :aria-current="page === item.id ? 'page' : null">
             <ui-icon :name="item.icon"></ui-icon><span>{{ item.label }}</span>
           </a>
@@ -33,101 +33,111 @@
         <div class="sidebar-bottom">
           <div class="demo-box" v-if="mode !== 'personal'">
             <span class="demo-icon"><ui-icon name="flask"></ui-icon></span>
-            <strong>{{ mode === 'preview' ? 'Explora Prisma' : 'Sesión de invitado' }}</strong>
-            <p>{{ mode === 'preview' ? 'Prueba el panel con datos de ejemplo, sin crear una cuenta.' : 'Tus cambios se guardan en este navegador.' }}</p>
+            <strong>{{ mode === 'preview' ? t('explore') : t('guestSession') }}</strong>
+            <p>{{ mode === 'preview' ? t('guestIntro') : t('localSave') }}</p>
             <button v-if="mode === 'preview'" type="button" class="demo-button" :disabled="working" @click="startDemo">
-              Ingresar como invitado <ui-icon name="right"></ui-icon>
+              {{ t('guestContinue') }} <ui-icon name="right"></ui-icon>
             </button>
           </div>
-          <span class="local-status"><span></span> Almacenamiento local</span>
+          <span class="local-status"><span></span> {{ t('localStorage') }}</span>
         </div>
       </aside>
 
       <div class="workspace">
         <header class="topbar">
-          <div class="breadcrumbs"><span>Mi espacio</span><span aria-hidden="true">/</span><strong>{{ activePage.label }}</strong></div>
+          <div class="breadcrumbs"><span>{{ t('workspace') }}</span><span aria-hidden="true">/</span><strong>{{ activePage.label }}</strong></div>
           <div class="top-actions">
-            <button class="button outline mobile-demo" v-if="mode === 'preview'" type="button" :disabled="working" @click="startDemo">Ingresar como invitado</button>
-            <span class="status-pill" v-if="mode !== 'personal'"><span></span> Modo demo</span>
-            <a href="#ajustes" class="profile" :aria-label="'Ajustes de ' + (mode === 'personal' ? 'Mi espacio' : 'Invitado')">
+            <button class="button outline mobile-demo" v-if="mode === 'preview'" type="button" :disabled="working" @click="startDemo">{{ t('guestContinue') }}</button>
+            <span class="status-pill" v-if="mode !== 'personal'"><span></span> {{ t('demoMode') }}</span>
+            <a href="#settings" class="profile" :aria-label="t('profileSettings', { name: mode === 'personal' ? t('workspace') : t('guest') })">
               <span class="avatar"><ui-icon :name="mode === 'personal' ? 'wallet' : 'flask'"></ui-icon></span>
-              <span class="profile-name">{{ mode === 'personal' ? 'Mi espacio' : 'Invitado' }}</span>
+              <span class="profile-name">{{ mode === 'personal' ? t('workspace') : t('guest') }}</span>
               <ui-icon class="profile-chevron" name="chevron"></ui-icon>
             </a>
           </div>
         </header>
 
-        <main id="contenido" ref="mainArea" tabindex="-1">
+        <main id="main-content" ref="mainArea" tabindex="-1">
           <p v-if="storageError" class="notice" role="alert"><ui-icon name="alert"></ui-icon>{{ storageError }}</p>
           <div class="page-heading">
             <div>
               <h1>{{ activePage.title }}</h1>
               <p>{{ activePage.description }}</p>
             </div>
-            <div class="actions" v-if="page !== 'ajustes'">
-              <label class="period">
-                <ui-icon name="calendar"></ui-icon><span class="sr-only">Mes del informe</span>
-                <select v-model="month">
-                  <option v-for="option in months" :key="option" :value="option">{{ monthLabel(option) }}</option>
-                </select>
-                <ui-icon name="chevron" class="period-chevron"></ui-icon>
-              </label>
-              <button class="button primary" type="button" @click="page === 'presupuestos' ? openBudget() : openEntry()">
-                <ui-icon name="plus"></ui-icon>{{ page === 'presupuestos' ? 'Nuevo presupuesto' : 'Nuevo movimiento' }}
-              </button>
+            <div class="page-controls">
+              <div class="actions">
+                <label class="period region-picker">
+                  <ui-icon name="wallet"></ui-icon><span class="sr-only">{{ t('region') }}</span>
+                  <select v-model="locale" :aria-describedby="region.currency === 'COP' ? null : 'region-rate'">
+                    <option v-for="item in regions" :key="item.locale" :value="item.locale" :lang="item.locale">{{ item.label }} · {{ item.currency }}</option>
+                  </select>
+                  <ui-icon name="chevron" class="period-chevron"></ui-icon>
+                </label>
+                <label class="period" v-if="page !== 'settings'">
+                  <ui-icon name="calendar"></ui-icon><span class="sr-only">{{ t('reportingMonth') }}</span>
+                  <select v-model="month">
+                    <option v-for="option in months" :key="option" :value="option">{{ monthLabel(option) }}</option>
+                  </select>
+                  <ui-icon name="chevron" class="period-chevron"></ui-icon>
+                </label>
+                <button v-if="page !== 'settings'" class="button primary" type="button" @click="page === 'budgets' ? openBudget() : openEntry()">
+                  <ui-icon name="plus"></ui-icon>{{ page === 'budgets' ? t('newBudget') : t('newTransaction') }}
+                </button>
+              </div>
+              <small v-if="region.currency !== 'COP'" id="region-rate" class="exchange-note">{{ t('fxReference', { date: fxRateDate }) }}</small>
             </div>
           </div>
 
-          <template v-if="page === 'resumen'">
-            <section class="metrics" aria-label="Indicadores del mes">
+          <template v-if="page === 'overview'">
+            <section class="metrics" :aria-label="t('monthlySummary')">
               <article class="metric" v-for="metric in metrics" :key="metric.key" :class="{ 'metric-featured': metric.key === 'balance' }">
-                <div class="metric-header"><span class="metric-icon" :class="metric.key"><ui-icon :name="metric.icon"></ui-icon></span><h2>{{ metric.label }}</h2><span v-if="metric.key === 'balance'" class="currency">COP</span></div>
+                <div class="metric-header"><span class="metric-icon" :class="metric.key"><ui-icon :name="metric.icon"></ui-icon></span><h2>{{ metric.label }}</h2><span v-if="metric.key === 'balance'" class="currency">{{ region.currency }}</span></div>
                 <strong class="metric-value">{{ money(totals[metric.key]) }}</strong>
                 <div class="metric-footer" v-if="metric.change !== null">
                   <span :class="['trend', metric.tone]">{{ metric.delta }}</span>
-                  <span>vs. mes anterior</span>
+                  <span>{{ t('previousMonth') }}</span>
                 </div>
-                <div class="metric-footer" v-else><span>Sin base de comparación</span></div>
+                <div class="metric-footer" v-else><span>{{ t('noComparison') }}</span></div>
               </article>
             </section>
 
             <div class="dashboard-grid">
               <section class="panel flow-panel">
                 <div class="panel-header">
-                  <div><h2>Flujo de efectivo</h2><p>Ingresos y gastos por mes</p></div>
+                  <div><h2>{{ t('cashFlow') }}</h2><p>{{ t('monthlyFlow') }}</p></div>
                   <label class="select compact">
-                    <span class="sr-only">Rango del gráfico</span>
-                    <select v-model.number="range"><option :value="6">6 meses</option><option :value="12">12 meses</option></select>
+                    <span class="sr-only">{{ t('chartRange') }}</span>
+                    <select v-model.number="range"><option :value="6">{{ t('months', { count: number(6) }) }}</option><option :value="12">{{ t('months', { count: number(12) }) }}</option></select>
                     <ui-icon name="chevron"></ui-icon>
                   </label>
                 </div>
-                <div class="flow-legend" aria-label="Series del gráfico">
+                <div class="flow-legend" :aria-label="t('chartSeries')">
                   <button v-for="series in flowSeries" :key="series.key" type="button" :aria-pressed="seriesVisible[series.key]" @click="toggleSeries(series.key)">
                     <span class="dot" :style="{ '--dot': series.color }"></span>{{ series.label }}
                   </button>
                 </div>
-                <div class="flow-chart"><canvas ref="flowCanvas" role="img" aria-label="Evolución mensual de ingresos y gastos. Valores disponibles debajo del gráfico."></canvas></div>
+                <div class="flow-chart"><canvas ref="flowCanvas" role="img" :aria-label="t('chartDescription')"></canvas></div>
                 <details class="chart-details">
-                  <summary>Ver datos del gráfico</summary>
+                  <summary>{{ t('chartData') }}</summary>
                   <table>
-                    <thead><tr><th scope="col">Mes</th><th scope="col">Ingresos</th><th scope="col">Gastos</th></tr></thead>
+                    <thead><tr><th scope="col">{{ t('month') }}</th><th scope="col">{{ t('income') }}</th><th scope="col">{{ t('expenses') }}</th></tr></thead>
                     <tbody><tr v-for="point in timeline" :key="point.month"><th scope="row">{{ monthLabel(point.month) }}</th><td>{{ money(point.income) }}</td><td>{{ money(point.expense) }}</td></tr></tbody>
                   </table>
                 </details>
               </section>
 
               <section class="panel category-panel">
-                <div class="panel-header"><div><h2>Gastos por categoría</h2><p>Distribución del mes seleccionado</p></div><span class="panel-icon"><ui-icon name="layers"></ui-icon></span></div>
+                <div class="panel-header"><div><h2>{{ t('spending') }}</h2><p>{{ t('breakdown') }}</p></div><span class="panel-icon"><ui-icon name="layers"></ui-icon></span></div>
                 <div class="donut-area" v-if="spending.length">
                   <canvas ref="donutCanvas" aria-hidden="true"></canvas>
-                  <div class="donut-label"><span>Total gastado</span><strong>{{ money(totals.expense) }}</strong></div>
+                  <div class="donut-label"><span>{{ t('totalSpent') }}</span><strong>{{ money(totals.expense) }}</strong></div>
                 </div>
-                <div class="empty-chart" v-else>Los gastos del mes aparecerán aquí.</div>
+                <div class="empty-chart" v-else>{{ t('emptySpending') }}</div>
                 <ul class="category-legend">
                   <li v-for="category in spending" :key="category.key">
-                    <a href="#movimientos" @click="showCategory(category.key)">
+                    <a href="#transactions" @click="showCategory(category.key)">
                       <span class="dot" :style="{ '--dot': category.color }"></span>
-                      <span>{{ category.name }}</span><strong>{{ category.share }} %</strong>
+                      <span>{{ category.name }}</span><strong>{{ percentage(category.share) }}</strong>
                       <span class="sr-only">{{ money(category.cents) }}</span>
                     </a>
                   </li>
@@ -136,95 +146,95 @@
 
               <section class="panel recent-panel">
                 <div class="panel-header">
-                  <div><h2>Movimientos recientes</h2><p>Últimos registros del mes</p></div>
-                  <a href="#movimientos" class="text-link" @click="clearFilters">Ver todos <ui-icon name="right"></ui-icon></a>
+                  <div><h2>{{ t('recent') }}</h2><p>{{ t('latest') }}</p></div>
+                  <a href="#transactions" class="text-link" @click="clearFilters">{{ t('viewAll') }} <ui-icon name="right"></ui-icon></a>
                 </div>
                 <ul class="recent-list" v-if="recent.length">
                   <li v-for="entry in recent" :key="entry.id">
                     <span class="entry-icon" :style="{ '--entry-color': categories[entry.category].color }"><ui-icon :name="categories[entry.category].icon"></ui-icon></span>
-                    <span class="entry-info"><strong>{{ entry.description }}</strong><small>{{ categories[entry.category].name }} · {{ dateLabel(entry.date) }}</small></span>
+                    <span class="entry-info"><strong>{{ describe(entry) }}</strong><small>{{ categories[entry.category].name }} · {{ dateLabel(entry.date) }}</small></span>
                     <strong class="entry-amount" :class="entry.type">{{ signedAmount(entry) }}</strong>
                   </li>
                 </ul>
-                <div v-else class="empty small"><ui-icon name="transactions"></ui-icon><strong>Mes sin movimientos</strong><button class="text-link" type="button" @click="openEntry()">Registrar un movimiento</button></div>
+                <div v-else class="empty small"><ui-icon name="transactions"></ui-icon><strong>{{ t('noTransactions') }}</strong><button class="text-link" type="button" @click="openEntry()">{{ t('addTransaction') }}</button></div>
               </section>
 
               <section class="panel budget-preview">
                 <div class="panel-header">
-                  <div><h2>Presupuestos del mes</h2><p>Seguimiento por categoría</p></div>
-                  <a href="#presupuestos" class="text-link">Ver todos <ui-icon name="right"></ui-icon></a>
+                  <div><h2>{{ t('monthlyBudgets') }}</h2><p>{{ t('trackSpending') }}</p></div>
+                  <a href="#budgets" class="text-link">{{ t('viewAll') }} <ui-icon name="right"></ui-icon></a>
                 </div>
                 <div v-if="budgetRows.length" class="budget-list">
-                  <budget-progress v-for="budget in budgetRows.slice(0, 3)" :key="budget.category" :budget="budget"></budget-progress>
+                  <budget-progress v-for="budget in budgetRows.slice(0, 3)" :key="budget.category" :budget="budget" :money="money" :percentage="percentage" :t="t"></budget-progress>
                 </div>
-                <div v-else class="empty small"><ui-icon name="target"></ui-icon><strong>Mes sin presupuestos</strong><button class="text-link" type="button" @click="openBudget()">Crear un presupuesto</button></div>
+                <div v-else class="empty small"><ui-icon name="target"></ui-icon><strong>{{ t('noBudgets') }}</strong><button class="text-link" type="button" @click="openBudget()">{{ t('createBudget') }}</button></div>
               </section>
             </div>
           </template>
 
-          <section v-if="page === 'movimientos'" class="panel ledger" aria-label="Movimientos del mes">
+          <section v-if="page === 'transactions'" class="panel ledger" :aria-label="t('monthlyTransactions')">
             <div class="ledger-filters">
-              <label class="search"><ui-icon name="search"></ui-icon><span class="sr-only">Buscar movimientos</span><input type="search" v-model="query" placeholder="Buscar movimiento…"></label>
-              <label class="select"><span class="sr-only">Tipo de movimiento</span>
-                <select v-model="filterType"><option value="">Todos los tipos</option><option value="income">Ingresos</option><option value="expense">Gastos</option></select><ui-icon name="chevron"></ui-icon>
+              <label class="search"><ui-icon name="search"></ui-icon><span class="sr-only">{{ t('search') }}</span><input type="search" v-model="query" :placeholder="t('search') + '…'"></label>
+              <label class="select"><span class="sr-only">{{ t('type') }}</span>
+                <select v-model="filterType"><option value="">{{ t('allTypes') }}</option><option value="income">{{ t('income') }}</option><option value="expense">{{ t('expenses') }}</option></select><ui-icon name="chevron"></ui-icon>
               </label>
-              <label class="select"><span class="sr-only">Categoría del movimiento</span>
-                <select v-model="filterCategory"><option value="">Todas las categorías</option><option v-for="[key, category] in filterOptions" :key="key" :value="key">{{ category.name }}</option></select><ui-icon name="chevron"></ui-icon>
+              <label class="select"><span class="sr-only">{{ t('transactionCategory') }}</span>
+                <select v-model="filterCategory"><option value="">{{ t('allCategories') }}</option><option v-for="[key, category] in filterOptions" :key="key" :value="key">{{ category.name }}</option></select><ui-icon name="chevron"></ui-icon>
               </label>
-              <button v-if="query || filterType || filterCategory" class="text-link" type="button" @click="clearFilters">Limpiar filtros</button>
+              <button v-if="query || filterType || filterCategory" class="text-link" type="button" @click="clearFilters">{{ t('clearFilters') }}</button>
             </div>
-            <p class="result-count" aria-live="polite">{{ filtered.length }} {{ filtered.length === 1 ? 'movimiento' : 'movimientos' }}</p>
+            <p class="result-count" aria-live="polite">{{ t(filtered.length === 1 ? 'oneTransaction' : 'manyTransactions', { count: number(filtered.length) }) }}</p>
             <div class="table-wrap" v-if="filtered.length">
               <table class="entry-table">
-                <thead><tr><th scope="col">Descripción</th><th scope="col">Categoría</th><th scope="col">Fecha</th><th scope="col" class="amount-cell">Monto</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
+                <thead><tr><th scope="col">{{ t('description') }}</th><th scope="col">{{ t('category') }}</th><th scope="col">{{ t('date') }}</th><th scope="col" class="amount-cell">{{ t('amount') }}</th><th scope="col"><span class="sr-only">{{ t('actions') }}</span></th></tr></thead>
                 <tbody><tr v-for="entry in filtered" :key="entry.id">
-                  <th scope="row"><span class="entry-icon" :style="{ '--entry-color': categories[entry.category].color }"><ui-icon :name="categories[entry.category].icon"></ui-icon></span><span class="entry-info"><strong>{{ entry.description }}</strong><small>{{ categories[entry.category].name }} · {{ dateLabel(entry.date) }}</small></span></th>
+                  <th scope="row"><span class="entry-icon" :style="{ '--entry-color': categories[entry.category].color }"><ui-icon :name="categories[entry.category].icon"></ui-icon></span><span class="entry-info"><strong>{{ describe(entry) }}</strong><small>{{ categories[entry.category].name }} · {{ dateLabel(entry.date) }}</small></span></th>
                   <td>{{ categories[entry.category].name }}</td><td>{{ dateLabel(entry.date) }}</td>
                   <td class="amount-cell"><strong class="entry-amount" :class="entry.type">{{ signedAmount(entry) }}</strong></td>
                   <td><div class="row-actions">
-                    <button type="button" class="icon-button" :aria-label="'Editar ' + entry.description" @click="openEntry(entry)"><ui-icon name="edit"></ui-icon></button>
-                    <button type="button" class="icon-button danger-icon" :aria-label="'Eliminar ' + entry.description" @click="askDelete('entry', entry)"><ui-icon name="trash"></ui-icon></button>
+                    <button type="button" class="icon-button" :aria-label="t('editNamed', { name: describe(entry) })" @click="openEntry(entry)"><ui-icon name="edit"></ui-icon></button>
+                    <button type="button" class="icon-button danger-icon" :aria-label="t('deleteNamed', { name: describe(entry) })" @click="askDelete('entry', entry)"><ui-icon name="trash"></ui-icon></button>
                   </div></td>
                 </tr></tbody>
               </table>
             </div>
             <div v-else class="empty">
-              <ui-icon name="transactions"></ui-icon><strong>{{ monthlyEntries.length ? 'Ningún movimiento coincide' : 'Mes sin movimientos' }}</strong>
-              <button v-if="monthlyEntries.length" type="button" class="button outline" @click="clearFilters">Limpiar filtros</button>
-              <button v-else type="button" class="button outline" @click="openEntry()">Registrar un movimiento</button>
+              <ui-icon name="transactions"></ui-icon><strong>{{ monthlyEntries.length ? t('noMatches') : t('noTransactions') }}</strong>
+              <button v-if="monthlyEntries.length" type="button" class="button outline" @click="clearFilters">{{ t('clearFilters') }}</button>
+              <button v-else type="button" class="button outline" @click="openEntry()">{{ t('addTransaction') }}</button>
             </div>
           </section>
 
-          <template v-if="page === 'presupuestos'">
+          <template v-if="page === 'budgets'">
             <div v-if="budgetRows.length" class="budget-grid">
               <article class="panel budget-card" v-for="budget in budgetRows" :key="budget.category">
-                <budget-progress :budget="budget"></budget-progress>
+                <budget-progress :budget="budget" :money="money" :percentage="percentage" :t="t"></budget-progress>
                 <div class="budget-actions">
-                  <span :class="{ 'over-budget': budget.remaining < 0 }">{{ money(Math.abs(budget.remaining)) }} {{ budget.remaining < 0 ? 'por encima del límite' : 'disponibles' }}</span>
+                  <span :class="{ 'over-budget': budget.remaining < 0 }">{{ t(budget.remaining < 0 ? 'overBudget' : 'remaining', { amount: money(Math.abs(budget.remaining)) }) }}</span>
                   <div class="row-actions">
-                    <button type="button" class="icon-button" :aria-label="'Editar presupuesto de ' + budget.name" @click="openBudget(budget)"><ui-icon name="edit"></ui-icon></button>
-                    <button type="button" class="icon-button danger-icon" :aria-label="'Eliminar presupuesto de ' + budget.name" @click="askDelete('budget', budget)"><ui-icon name="trash"></ui-icon></button>
+                    <button type="button" class="icon-button" :aria-label="t('editBudgetFor', { name: budget.name })" @click="openBudget(budget)"><ui-icon name="edit"></ui-icon></button>
+                    <button type="button" class="icon-button danger-icon" :aria-label="t('deleteBudgetFor', { name: budget.name })" @click="askDelete('budget', budget)"><ui-icon name="trash"></ui-icon></button>
                   </div>
                 </div>
               </article>
             </div>
-            <section v-else class="panel empty"><ui-icon name="target"></ui-icon><h2>Mes sin presupuestos</h2><p>Define un límite por categoría para seguir tus gastos.</p><button type="button" class="button outline" @click="openBudget()">Crear un presupuesto</button></section>
+            <section v-else class="panel empty"><ui-icon name="target"></ui-icon><h2>{{ t('noBudgets') }}</h2><p>{{ t('budgetEmptyText') }}</p><button type="button" class="button outline" @click="openBudget()">{{ t('createBudget') }}</button></section>
           </template>
 
-          <section v-if="page === 'ajustes'" class="panel settings-panel">
-            <div class="panel-header"><div><h2>Datos del espacio</h2><p>Prisma guarda los movimientos y presupuestos en este navegador.</p></div></div>
+          <section v-if="page === 'settings'" class="panel settings-panel">
+            <div class="panel-header"><div><h2>{{ t('workspaceData') }}</h2><p>{{ t('workspaceDataText') }}</p></div></div>
             <div class="setting-row">
-              <div><h3>Datos de ejemplo</h3><p>Explora 12 meses de ingresos, gastos y presupuestos.</p></div>
-              <button type="button" class="button outline" :disabled="working" @click="mode === 'preview' ? startDemo() : askReset('demo')">{{ mode === 'preview' ? 'Ingresar como invitado' : 'Cargar datos de ejemplo' }}</button>
+              <div><h3>{{ t('sampleData') }}</h3><p>{{ t('sampleDataText') }}</p></div>
+              <button type="button" class="button outline" :disabled="working" @click="mode === 'preview' ? startDemo() : askReset('demo')">{{ mode === 'preview' ? t('guestContinue') : t('loadSample') }}</button>
             </div>
             <div class="setting-row">
-              <div><h3>Espacio personal</h3><p>Comienza con un espacio vacío para llevar tu propio registro.</p></div>
-              <button type="button" class="button outline" @click="askReset('personal')">Empezar desde cero</button>
+              <div><h3>{{ t('ownWorkspace') }}</h3><p>{{ t('ownWorkspaceText') }}</p></div>
+              <button type="button" class="button outline" @click="askReset('personal')">{{ t('startFresh') }}</button>
             </div>
           </section>
         </main>
 
-        <footer><span>© {{ year }} Prisma</span><span>Diseñado y desarrollado por <strong>Camilo Gonzalez Cardona</strong></span></footer>
+        <footer><span>© {{ year }} Prisma</span><span>{{ t('credit') }} <strong>Camilo Gonzalez Cardona</strong></span></footer>
       </div>
     </div>
 
@@ -232,40 +242,40 @@
       <form v-if="form" @submit.prevent="submitEditor">
         <div class="dialog-heading">
           <h2 id="editor-title">{{ formTitle }}</h2>
-          <button class="icon-button" type="button" aria-label="Cerrar" :disabled="working" @click="editor.close()"><ui-icon name="close"></ui-icon></button>
+          <button class="icon-button" type="button" :aria-label="t('close')" :disabled="working" @click="editor.close()"><ui-icon name="close"></ui-icon></button>
         </div>
         <template v-if="form.kind === 'entry'">
-          <fieldset class="type-switch"><legend>Tipo de movimiento</legend>
-            <label><input v-model="form.type" type="radio" value="expense" @change="changeEntryType"><span>Gasto</span></label>
-            <label><input v-model="form.type" type="radio" value="income" @change="changeEntryType"><span>Ingreso</span></label>
+          <fieldset class="type-switch"><legend>{{ t('type') }}</legend>
+            <label><input v-model="form.type" type="radio" value="expense" @change="changeEntryType"><span>{{ t('expense') }}</span></label>
+            <label><input v-model="form.type" type="radio" value="income" @change="changeEntryType"><span>{{ t('income') }}</span></label>
           </fieldset>
-          <label class="field">Descripción<input v-model.trim="form.description" maxlength="70" placeholder="Ej. Mercado semanal" required autofocus></label>
+          <label class="field">{{ t('description') }}<input v-model.trim="form.description" maxlength="70" :placeholder="t('exampleDescription')" required autofocus></label>
         </template>
         <div class="field-row">
-          <label class="field">Categoría<select v-model="form.category" required>
-            <option value="" disabled>Selecciona una categoría</option>
+          <label class="field">{{ t('category') }}<select v-model="form.category" required>
+            <option value="" disabled>{{ t('selectCategory') }}</option>
             <option v-for="[key, category] in formCategories" :key="key" :value="key">{{ category.name }}</option>
           </select></label>
-          <label v-if="form.kind === 'entry'" class="field">Fecha<input type="date" v-model="form.date" min="1900-01-01" max="9999-12-31" required></label>
-          <label v-else class="field">Mes<input type="month" v-model="form.month" min="1900-01" max="9999-12" required></label>
+          <label v-if="form.kind === 'entry'" class="field">{{ t('date') }}<input type="date" v-model="form.date" min="1900-01-01" max="9999-12-31" required></label>
+          <label v-else class="field">{{ t('month') }}<input type="month" v-model="form.month" min="1900-01" max="9999-12" required></label>
         </div>
-        <label class="field">{{ form.kind === 'entry' ? 'Monto' : 'Límite mensual' }} (COP)<input v-model.trim="form.amount" placeholder="Ej. 150000" inputmode="decimal" maxlength="12" aria-describedby="amount-hint" required>
-          <small id="amount-hint">Sin separadores de miles. Puedes incluir hasta dos decimales.</small>
+        <label class="field">{{ form.kind === 'entry' ? t('amount') : t('monthlyLimit') }} ({{ region.currency }})<input v-model.trim="form.amount" inputmode="decimal" maxlength="12" aria-describedby="amount-hint" required>
+          <small id="amount-hint">{{ t('amountHint') }}</small>
         </label>
         <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
-        <div class="dialog-actions"><button class="button outline" type="button" :disabled="working" @click="editor.close()">Cancelar</button><button class="button primary" :disabled="working" type="submit">{{ working ? 'Guardando…' : 'Guardar' }}</button></div>
+        <div class="dialog-actions"><button class="button outline" type="button" :disabled="working" @click="editor.close()">{{ t('cancel') }}</button><button class="button primary" :disabled="working" type="submit">{{ working ? t('saving') : t('save') }}</button></div>
       </form>
     </dialog>
 
     <dialog ref="confirmation" class="dialog" aria-labelledby="confirmation-title" @close="restoreFocus" @cancel="handleCancel">
       <form v-if="pending" @submit.prevent="confirmAction">
-        <div class="dialog-heading"><h2 id="confirmation-title">{{ pending.title }}</h2><button class="icon-button" type="button" aria-label="Cerrar" :disabled="working" @click="confirmation.close()"><ui-icon name="close"></ui-icon></button></div>
+        <div class="dialog-heading"><h2 id="confirmation-title">{{ pending.title }}</h2><button class="icon-button" type="button" :aria-label="t('close')" :disabled="working" @click="confirmation.close()"><ui-icon name="close"></ui-icon></button></div>
         <p>{{ pending.description }}</p>
         <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
-        <div class="dialog-actions"><button class="button outline" type="button" autofocus :disabled="working" @click="confirmation.close()">Cancelar</button><button class="button danger" :disabled="working" type="submit">{{ pending.action }}</button></div>
+        <div class="dialog-actions"><button class="button outline" type="button" autofocus :disabled="working" @click="confirmation.close()">{{ t('cancel') }}</button><button class="button danger" :disabled="working" type="submit">{{ pending.action }}</button></div>
       </form>
     </dialog>
-    <div class="toast-slot" role="status" aria-live="polite"><div class="toast" v-if="toast"><ui-icon :name="toast.error ? 'alert' : 'check'"></ui-icon>{{ toast.text }}<button type="button" class="icon-button" aria-label="Cerrar aviso" @click="toast = null"><ui-icon name="close"></ui-icon></button></div></div>
+    <div class="toast-slot" role="status" aria-live="polite"><div class="toast" v-if="toast"><ui-icon :name="toast.error ? 'alert' : 'check'"></ui-icon>{{ toast.text }}<button type="button" class="icon-button" :aria-label="t('dismiss')" @click="toast = null"><ui-icon name="close"></ui-icon></button></div></div>
   </template>
 </body>
 </html>

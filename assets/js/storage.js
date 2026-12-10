@@ -1,21 +1,57 @@
+import { regions, translate } from './i18n.js';
 import { categories, expenseCategories, isDate, isMonth, localDate, MAX_CENTS, MAX_ENTRIES, shiftMonth } from './finance.js';
 
 export const STORAGE_KEY = 'prisma.workspace.v1';
 
+const REGION_KEY = 'prisma.region';
+
+export function readRegion() {
+  try {
+    const saved = localStorage.getItem(REGION_KEY);
+    if (regions.some(region => region.locale === saved)) return saved;
+  } catch {
+    // Region selection still works for the current session.
+  }
+  return regions[0].locale;
+}
+
+export function saveRegion(locale) {
+  try {
+    localStorage.setItem(REGION_KEY, locale);
+  } catch {
+    // Region selection still works for the current session.
+  }
+}
+
+// Each row includes the previous demo descriptions for compatibility with saved guest workspaces.
 const sampleEntries = [
-  [1, 'Salario mensual', 'salary', 5_600_000],
-  [2, 'Arriendo apartamento', 'home', 1_420_000],
-  [3, 'Supermercado', 'food', 426_800],
-  [4, 'Internet y telefonía', 'services', 128_900],
-  [5, 'Recarga transporte', 'transport', 180_000],
-  [6, 'Proyecto freelance', 'freelance', 1_250_000],
-  [7, 'Plataformas digitales', 'leisure', 89_900],
-  [8, 'Café y almuerzo', 'food', 128_500],
-  [9, 'Mercado de la semana', 'food', 308_600],
-  [10, 'Transporte urbano', 'transport', 68_000],
-  [11, 'Cena con amigos', 'leisure', 134_400],
-  [12, 'Servicios del hogar', 'services', 136_900],
+  [1,"sampleRetainer","salary",5600000,"Salario mensual","Monthly salary"],
+  [2,"sampleRent","home",1420000,"Arriendo apartamento","Apartment rent"],
+  [3,"sampleSupplies","food",426800,"Supermercado","Groceries"],
+  [4,"sampleInternet","services",128900,"Internet y telefonía","Internet and phone"],
+  [5,"sampleFreight","transport",180000,"Recarga transporte","Transit top-up"],
+  [6,"sampleProject","freelance",1250000,"Proyecto freelance","Freelance project"],
+  [7,"sampleStaffExpense","health",89900,"Plataformas digitales","Streaming subscriptions","leisure"],
+  [8,"sampleLunch","food",128500,"Café y almuerzo","Coffee and lunch"],
+  [9,"sampleContractor","health",308600,"Mercado de la semana","Weekly groceries","food"],
+  [10,"sampleTransit","transport",68000,"Transporte urbano","Public transit"],
+  [11,"sampleCampaign","leisure",134400,"Cena con amigos","Dinner with friends"],
+  [12,"sampleUtilities","services",136900,"Servicios del hogar","Household utilities"],
 ];
+
+function sampleFor(entry) {
+  const match = /^demo-\d{4}-\d{2}-(\d{1,2})$/.exec(entry.id);
+  return match ? sampleEntries[Number(match[1]) - 1] : undefined;
+}
+
+export function transactionDescription(entry, locale) {
+  const sample = sampleFor(entry);
+  if (!sample) return entry.description;
+  const [, name, category] = sample;
+  return entry.category === category && entry.description === translate('en-US', name)
+    ? translate(locale, name)
+    : entry.description;
+}
 
 export function createWorkspace(mode = 'demo', today = localDate()) {
   const workspace = { version: 1, mode, transactions: [], budgets: [] };
@@ -26,17 +62,17 @@ export function createWorkspace(mode = 'demo', today = localDate()) {
   const variations = [0, -8, 5, -17, -10, -25, -9, -13, -19, -16, -26, -24];
   for (let index = 0; index < variations.length; index += 1) {
     const month = shiftMonth(currentMonth, -index);
-    for (const [day, description, category, pesos] of sampleEntries) {
+    for (const [day, name, category, pesos] of sampleEntries) {
       const date = `${month}-${String(index === 0 ? Math.min(day, currentDay) : day).padStart(2, '0')}`;
       const variation = index === 0 ? 0 : variations[index] + (categories[category].type === 'expense' ? day % 5 : 0);
       workspace.transactions.push({
-        id: `demo-${month}-${day}`, description, category, date,
+        id: `demo-${month}-${day}`, description: translate('en-US', name), category, date,
         type: categories[category].type,
         cents: pesos * (100 + variation),
       });
     }
     workspace.budgets.push(
-      { month, category: 'food', cents: 1_050_000 * 100 },
+      { month, category: 'health', cents: 480_000 * 100 },
       { month, category: 'transport', cents: 420_000 * 100 },
       { month, category: 'leisure', cents: 210_000 * 100 },
     );
@@ -70,19 +106,30 @@ export function readWorkspace(storage = localStorage) {
   const value = storage.getItem(STORAGE_KEY);
   if (value === null) return null;
   const workspace = JSON.parse(value);
-  if (!validWorkspace(workspace)) throw new Error('El espacio guardado tiene un formato inválido.');
+  if (!validWorkspace(workspace)) throw new Error('The saved workspace has an invalid format.');
+  if (workspace.mode !== 'demo') return workspace;
+
+  // Update the original demo rows without replacing user-entered descriptions.
+  workspace.transactions = workspace.transactions.map(entry => {
+    const sample = sampleFor(entry);
+    if (!sample) return entry;
+    const [, name, category, , spanish, english, previousCategory = category] = sample;
+    return entry.category === previousCategory && [spanish, english].includes(entry.description)
+      ? { ...entry, category, description: translate('en-US', name) }
+      : entry;
+  });
   return workspace;
 }
 
 export async function updateWorkspace(change, { replace = false } = {}) {
   const update = () => {
     const next = change(replace ? null : readWorkspace());
-    if (!validWorkspace(next)) throw new Error('No se pudo validar el espacio de trabajo.');
+    if (!validWorkspace(next)) throw new Error('The workspace could not be validated.');
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     return next;
   };
 
-  // Los archivos locales pueden tener un origen opaco que el navegador rechaza en Web Locks.
+  // Local files may have an opaque origin that the browser rejects in Web Locks.
   const locks = globalThis.location?.protocol === 'file:' ? undefined : navigator.locks;
   return locks ? locks.request(STORAGE_KEY, update) : update();
 }
