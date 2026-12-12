@@ -1,18 +1,14 @@
 # Prisma Finance Dashboard
 
-**See where the money moved this month.** Prisma gives small finance teams a monthly view of revenue, operating expenses, and budget utilization, with a direct path from the overview to the transactions behind it.
+Prisma is a cash flow dashboard for small finance teams. It brings monthly revenue, operating expenses, and category budgets into one workspace.
 
-I built Prisma to show how I approach a fintech interface. The reporting needs to be clear at a glance, and the amounts need to stay consistent when someone changes currency, edits a transaction, or saves from another tab.
-
-**Built by Camilo Gonzalez Cardona** · Frontend development · Fintech portfolio
-
-[Try the demo](#try-the-demo) · [Review the engineering decisions](#engineering-decisions)
+[Try the demo](#try-the-demo) · [Engineering decisions](#engineering-decisions)
 
 ![Prisma business dashboard showing monthly revenue and expenses, a cash-flow chart, spending by category, recent transactions, and budget usage](docs/dashboard.png)
 
-## The problem
+## Problem and approach
 
-A monthly spending total tells a team how much went out. The next question is which costs drove it and how much budget remains. Prisma connects the summary, transaction ledger, and category budgets in one workspace. Select a category in the spending breakdown to see the records for that category and month.
+A budget review starts with monthly totals and often leads to questions about individual expenses. Prisma keeps the reporting month in context across the overview, transaction ledger, and budgets. Selecting an expense category opens its transactions for that month, and the budget view shows what remains or how much the category is over its limit.
 
 ## Try the demo
 
@@ -22,11 +18,11 @@ A monthly spending total tells a team how much went out. The next question is wh
 
 ## Engineering decisions
 
-| Decision | What it delivers |
+| Decision | Implementation |
 | --- | --- |
 | **Store money as integer COP centavos** | Balances and budget comparisons use a common unit. Exchange conversions use integer arithmetic and round for display in the selected currency. Editing a description or date preserves the original amount even when the displayed amount was rounded. [Finance logic](assets/js/finance.js) |
 | **Guard writes at the form and data layers** | The form blocks repeat submissions while saving. A new transaction keeps its ID across retries, and each category can have one budget per month. Web Locks coordinate writes across tabs in supported secure contexts such as HTTPS and localhost. [Transaction handling](assets/js/app.js) · [Storage](assets/js/storage.js) |
-| **Give reviewers access to the chart data** | The cash-flow chart has an expandable data table, the category breakdown links to the ledger, and forms use labelled controls. The layout supports mobile screens and right-to-left text. [Interface](index.html) · [Charts](assets/js/charts.js) |
+| **Make chart data available as a table** | The cash-flow chart has an expandable data table, the category breakdown links to the ledger, and forms use labelled controls. The layout supports mobile screens and right-to-left text. [Interface](index.html) · [Charts](assets/js/charts.js) |
 
 ## Stack and source map
 
@@ -68,11 +64,11 @@ For Netlify, import the GitHub repository, select `main`, and leave the build co
 
 Prisma saves the workspace and region preference in the current browser. Currency conversion uses a bundled reference-rate snapshot dated December 10, 2026, so the demo works offline. [Colombian reference rate](https://banrep.gov.co/es/glosario/tasa-cambio-trm) · [ECB reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) · [Saudi Central Bank exchange-rate policy](https://www.sama.gov.sa/en-US/MediaCenter/News/Pages/news-557.aspx)
 
-For a shared finance workflow, my next steps would be to add CSV import with a review step, then build authenticated workspaces with a database and a transaction audit trail.
+Potential extensions include CSV import with a review step, shared workspaces with authentication, and a transaction audit trail.
 
 ## Author and licensing
 
-**Camilo Gonzalez Cardona**. I’m looking for my first frontend development role, with a focus on fintech and enterprise applications. [GitHub profile](https://github.com/phantom-rt)
+Developed by **Camilo Gonzalez Cardona**. [GitHub profile](https://github.com/phantom-rt)
 
 For feedback or reproducible issues, use [GitHub Issues](https://github.com/phantom-rt/prisma-finance-dashboard/issues).
 
